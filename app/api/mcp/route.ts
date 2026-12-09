@@ -41,7 +41,8 @@ const FERRAMENTAS = [
   {
     name: "criar_pendencia",
     title: "Criar pendência",
-    description: "Cria uma pendência nova na Central, opcionalmente ligada a um cliente (pelo nome; se não existir, o cliente é criado). Situação padrão: a_fazer.",
+    description:
+      "Cria uma pendência nova na Central, ligada a um caso (pelo número do processo ou por um trecho do título) ou só a um cliente (pelo nome; se não existir, o cliente é criado). Sempre que a pendência for de um caso, informe o caso: o cliente vem dele. Se não souber qual é o caso, use buscar_casos antes. Situação padrão: a_fazer.",
     inputSchema: {
       type: "object",
       properties: {
@@ -50,7 +51,8 @@ const FERRAMENTAS = [
         prazo_fatal: { type: "boolean", default: false },
         situacao: { type: "string", enum: SITUACOES, default: "a_fazer" },
         descricao: { type: "string" },
-        cliente: { type: "string", description: "Nome do cliente, ex.: 'Yasmin'" },
+        cliente: { type: "string", description: "Nome do cliente, ex.: 'Yasmin'. Com caso informado, serve só para desempatar a busca." },
+        caso: { type: "string", description: "Número do processo (com ou sem pontuação) ou trecho do título do caso, ex.: '3254976-06.2026.8.19.0001' ou 'Geely'" },
       },
       required: ["titulo"],
       additionalProperties: false,
@@ -60,7 +62,7 @@ const FERRAMENTAS = [
     name: "atualizar_pendencia",
     title: "Atualizar pendência",
     description:
-      "Muda a situação, o prazo ou o título de uma pendência, pelo id. Para descobrir o id, use listar_pendencias com busca. Situações: " + DESCRICAO_SITUACOES,
+      "Muda a situação, o prazo, o título, a descrição ou o prazo fatal de uma pendência, pelo id, e pode ligá-la a um caso (o cliente passa a ser o do caso). Para descobrir o id, use listar_pendencias com busca. Situações: " + DESCRICAO_SITUACOES,
     inputSchema: {
       type: "object",
       properties: {
@@ -68,10 +70,24 @@ const FERRAMENTAS = [
         situacao: { type: "string", enum: SITUACOES },
         prazo: DATA,
         titulo: { type: "string" },
+        descricao: { type: "string" },
+        prazo_fatal: { type: "boolean" },
+        caso: { type: "string", description: "Número do processo ou trecho do título do caso a que a pendência deve ficar ligada" },
       },
       required: ["id"],
       additionalProperties: false,
     },
+  },
+  {
+    name: "buscar_casos",
+    title: "Buscar casos",
+    description: "Lista os casos ativos da Central (número, título, área, situação e cliente), filtrando por trecho do título, do número ou do nome do cliente. Use para achar o caso antes de criar ou ligar uma pendência.",
+    inputSchema: {
+      type: "object",
+      properties: { busca: { type: "string", description: "Trecho do título, do número do processo ou do nome do cliente" } },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
   },
   {
     name: "concluir_pendencia",
@@ -127,15 +143,26 @@ async function chamarFerramenta(nome: string, a: any, chave: string) {
           p_situacao: opc(a?.situacao) ?? "a_fazer",
           p_descricao: opc(a?.descricao),
           p_cliente: opc(a?.cliente),
+          p_caso: opc(a?.caso),
         },
         chave,
       );
     case "atualizar_pendencia":
       return rpc(
         "neo_atualizar",
-        { p_id: a?.id, p_situacao: opc(a?.situacao), p_prazo: opc(a?.prazo), p_titulo: opc(a?.titulo) },
+        {
+          p_id: a?.id,
+          p_situacao: opc(a?.situacao),
+          p_prazo: opc(a?.prazo),
+          p_titulo: opc(a?.titulo),
+          p_caso: opc(a?.caso),
+          p_descricao: opc(a?.descricao),
+          p_prazo_fatal: typeof a?.prazo_fatal === "boolean" ? a.prazo_fatal : null,
+        },
         chave,
       );
+    case "buscar_casos":
+      return rpc("neo_casos", { p_busca: opc(a?.busca) }, chave);
     case "concluir_pendencia":
       return rpc("neo_atualizar", { p_id: a?.id, p_situacao: "concluida" }, chave);
     default:

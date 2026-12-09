@@ -26,7 +26,7 @@ export const FERRAMENTAS_NEO = [
   },
   {
     name: "criar_pendencia",
-    description: "Cria uma pendência, opcionalmente ligada a um cliente pelo nome. Situação padrão: a_fazer.",
+    description: "Cria uma pendência ligada a um caso (número do processo ou trecho do título) ou só a um cliente pelo nome. Se a pendência é de um caso, informe o caso; se não souber qual, use buscar_casos. Situação padrão: a_fazer.",
     input_schema: {
       type: "object" as const,
       properties: {
@@ -36,13 +36,14 @@ export const FERRAMENTAS_NEO = [
         situacao: { type: "string", enum: SITUACAO_IDS },
         descricao: { type: "string" },
         cliente: { type: "string" },
+        caso: { type: "string", description: "Número do processo ou trecho do título do caso" },
       },
       required: ["titulo"],
     },
   },
   {
     name: "atualizar_pendencia",
-    description: "Muda situação, prazo ou título de uma pendência pelo id. Para concluir, use situacao = concluida. Ache o id com listar_pendencias.",
+    description: "Muda situação, prazo, título, descrição ou prazo fatal de uma pendência pelo id, e pode ligá-la a um caso. Para concluir, use situacao = concluida. Ache o id com listar_pendencias.",
     input_schema: {
       type: "object" as const,
       properties: {
@@ -50,9 +51,17 @@ export const FERRAMENTAS_NEO = [
         situacao: { type: "string", enum: SITUACAO_IDS },
         prazo: DATA,
         titulo: { type: "string" },
+        descricao: { type: "string" },
+        prazo_fatal: { type: "boolean" },
+        caso: { type: "string", description: "Número do processo ou trecho do título do caso" },
       },
       required: ["id"],
     },
+  },
+  {
+    name: "buscar_casos",
+    description: "Lista os casos ativos (número, título, área, situação, cliente), filtrando por trecho do título, do número ou do cliente.",
+    input_schema: { type: "object" as const, properties: { busca: { type: "string" } } },
   },
 ];
 
@@ -80,10 +89,15 @@ export async function executarFerramenta(nome: string, a: any): Promise<unknown>
     case "criar_pendencia":
       return rpc("neo_criar", {
         p_titulo: a?.titulo, p_prazo: opc(a?.prazo), p_prazo_fatal: !!a?.prazo_fatal,
-        p_situacao: opc(a?.situacao) ?? "a_fazer", p_descricao: opc(a?.descricao), p_cliente: opc(a?.cliente),
+        p_situacao: opc(a?.situacao) ?? "a_fazer", p_descricao: opc(a?.descricao), p_cliente: opc(a?.cliente), p_caso: opc(a?.caso),
       });
     case "atualizar_pendencia":
-      return rpc("neo_atualizar", { p_id: a?.id, p_situacao: opc(a?.situacao), p_prazo: opc(a?.prazo), p_titulo: opc(a?.titulo) });
+      return rpc("neo_atualizar", {
+        p_id: a?.id, p_situacao: opc(a?.situacao), p_prazo: opc(a?.prazo), p_titulo: opc(a?.titulo),
+        p_caso: opc(a?.caso), p_descricao: opc(a?.descricao), p_prazo_fatal: typeof a?.prazo_fatal === "boolean" ? a.prazo_fatal : null,
+      });
+    case "buscar_casos":
+      return rpc("neo_casos", { p_busca: opc(a?.busca) });
     default:
       throw new Error(`Ferramenta desconhecida: ${nome}`);
   }
